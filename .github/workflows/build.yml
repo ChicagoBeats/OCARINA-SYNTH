@@ -1,0 +1,30 @@
+name: Build OCARINA GALAXIES (Windows 7/8 VST3 + Standalone)
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, Win32]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A ${{ matrix.arch }}
+      - name: Build Release
+        run: cmake --build build --config Release --parallel 2
+      - name: Check output exists and needs no VC++ runtime
+        shell: pwsh
+        run: |
+          $bins = Get-ChildItem build/OcarinaGalaxies_artefacts/Release -Recurse -File | Where-Object { $_.Extension -in '.vst3','.exe' }
+          if (-not ($bins | Where-Object Extension -eq '.vst3')) { throw 'No VST3 was produced' }
+          foreach ($b in $bins) {
+            $t = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($b.FullName))
+            if ($t -match '(VCRUNTIME140|MSVCP140)[_0-9]*\.dll') { throw "$($b.Name) needs the VC++ runtime" }
+            Write-Host "OK $($b.FullName)"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OCARINA-GALAXIES-Windows-${{ matrix.arch }}
+          path: build/OcarinaGalaxies_artefacts/Release/
+          if-no-files-found: error
